@@ -39,9 +39,10 @@ def A():
     return np.array([[-1, 2], [1, -1]])
 
 #Control cost matrix
+R0 = 1
 def R():
 
-    R = 1e-1 * np.eye(2)
+    R = R0 * np.eye(2)
 
     return R
 
@@ -68,7 +69,7 @@ def E():
     #Two 2x2 matrices
     return np.array([e_1 @ np.ones((1, 2)), e_2 @ np.ones((1, 2))])
 
-#Compute control
+#Compute control (14)
 def control(x, lmbd, alpha, beta):
     
     #Column vector of ones
@@ -89,7 +90,7 @@ def control(x, lmbd, alpha, beta):
 
 ################################################################################
 
-#System dynamics
+#System dynamics (9)
 def costate(t, master_flat, alpha, beta):
 
     #Reshape x_flat back into 2x1 matrix
@@ -115,7 +116,7 @@ def costate(t, master_flat, alpha, beta):
     #Return flattened state vector time derivative
     return M.flatten()
 
-#System dynamics for the state vector x(t)
+#System dynamics for the state vector x(t) (3 as B=0 and D=0) so used to give dNA/dt
 def state(t,  master_flat):
 
     #Column vector of ones
@@ -130,7 +131,7 @@ def state(t,  master_flat):
     #Calculate optimal control
     u = control(x, lmbd, alpha, beta)
 
-    #Compute the nonlinear state dynamics
+    #Compute the nonlinear state dynamics (2)
     L = sum([np.multiply(C(alpha, beta)[i], ones @ x.T @ E()[i]) for \
                           i in range(2)]) @ u
 
@@ -155,7 +156,7 @@ def bc(ya,yb):
 #                         MEAN CONTROL FUNCTION                                #
 ################################################################################
 
-#System dynamics
+#System dynamics (15, its the same as costate but for constant dose comparison)
 def costate_mean(t, master_flat, alpha, beta, u1, u2):
 
     #Reshape x_flat back into 2x1 matrix
@@ -164,7 +165,7 @@ def costate_mean(t, master_flat, alpha, beta, u1, u2):
     #Reshape lmbd_flat back into a 2x1 matrix
     lmbd = master_flat[2:].reshape((2, 1))
 
-    #Calculate control from state and adjoint
+    #Calculate control from state and adjoint, the line that differs
     u = np.array([[u1], [u2]])
 
     #Calculate lmbd derivative
@@ -181,7 +182,7 @@ def costate_mean(t, master_flat, alpha, beta, u1, u2):
     #Return flattened state vector time derivative
     return M.flatten()
 
-#System dynamics for the state vector x(t)
+#System dynamics for the state vector x(t) (same as state but for constant dose)
 def state_mean(t, master_flat, u1, u2):
 
     #Column vector of ones
@@ -193,7 +194,7 @@ def state_mean(t, master_flat, u1, u2):
     #Reshape lmbd_flat back into a 2x1 matrix
     lmbd = master_flat[2:].reshape((2, 1))
 
-    #Calculate optimal control
+    #Calculate optimal control, the line that differs
     u = np.array([[u1], [u2]])
 
     #Compute the nonlinear state dynamics
@@ -227,7 +228,7 @@ def solve_optimal_control(x0, lmbd0, t_span, alpha, beta):
     sol_master = solve_bvp(lambda t, y: total_derivative_vec(t, y, alpha, \
                            beta), bc, x = tmsh, y = np.zeros((4,\
                            tmsh.shape[0])), verbose=2, tol=1e-8, \
-                                                max_nodes = 1e5)
+                           max_nodes = 1e5)
 
     #Extract state and adjoint dynamics
     sol_x = sol_master.y[0:2, :]
@@ -236,7 +237,7 @@ def solve_optimal_control(x0, lmbd0, t_span, alpha, beta):
 
     return t, sol_x, sol_lmbd
 
-#Solve the system of ODEs
+#Solve the system of ODEs, same for constant dose case
 def solve_optimal_control_mean(x0, lmbd0, t_span, alpha, beta, u1, u2):
 
     #Solve BVP for state and adjoint
@@ -258,79 +259,80 @@ lmbd0 = np.array([[0], [0]])
 t_span = (0, T)
 tmsh = np.linspace(0, T, 1000)
 
-alpha = float(sys.argv[1])
-beta = float(sys.argv[2])
+if __name__ == "__main__":
+    alpha = float(sys.argv[1])
+    beta = float(sys.argv[2])
 
-################################################################################
+    ################################################################################
 
-#Solve optimal control problem
-t1, sol_x, sol_lmbd = solve_optimal_control(x0, lmbd0, t_span, alpha, beta)
+    #Solve optimal control problem
+    t1, sol_x, sol_lmbd = solve_optimal_control(x0, lmbd0, t_span, alpha, beta)
 
-#Calculate control from state and adjoint
-sol_u = [control(sol_x[:, i].reshape((2, 1)), \
-sol_lmbd[:, i].reshape((2, 1)), alpha, beta) for i in range(len(t1))]
+    #Calculate control from state and adjoint
+    sol_u = [control(sol_x[:, i].reshape((2, 1)), \
+    sol_lmbd[:, i].reshape((2, 1)), alpha, beta) for i in range(len(t1))]
 
-#Reshape control vector for plotting
-sol_u = np.array(sol_u).T
+    #Reshape control vector for plotting
+    sol_u = np.array(sol_u).T
 
-#Cell count at end in optimal regime
-x1_end = sol_x[0, :][-1]
-x2_end = sol_x[1, :][-1]
+    #Cell count at end in optimal regime
+    x1_end = sol_x[0, :][-1]
+    x2_end = sol_x[1, :][-1]
 
-#Total cost calculation
-total_cost = np.trapz(R()[0][0] * np.array(sol_u[0][0])**2 + \
-                   R()[1][1] * np.array(sol_u)[0][1]**2, t1)
+    #Total cost calculation
+    total_cost = np.trapz(R()[0][0] * np.array(sol_u[0][0])**2 + \
+                    R()[1][1] * np.array(sol_u)[0][1]**2, t1)
 
-#Integrated drug administration
-total_u1 = np.trapz(np.array(sol_u[0][0]), t1)
-total_u2 = np.trapz(np.array(sol_u[0][1]), t1)
+    #Integrated drug administration
+    total_u1 = np.trapz(np.array(sol_u[0][0]), t1)
+    total_u2 = np.trapz(np.array(sol_u[0][1]), t1)
 
-#Individual drug costs
-total_cost_cis = R()[0][0] * np.trapz(np.array(sol_u[0][0])**2, t1)
-total_cost_pac = R()[1][1] * np.trapz(np.array(sol_u[0][1])**2, t1)
+    #Individual drug costs
+    total_cost_cis = R()[0][0] * np.trapz(np.array(sol_u[0][0])**2, t1)
+    total_cost_pac = R()[1][1] * np.trapz(np.array(sol_u[0][1])**2, t1)
 
-#Total cost per time
-total_cost_per_time = total_cost / T
+    #Total cost per time
+    total_cost_per_time = total_cost / T
 
-#Total drugs per time
-total_u1_per_time = total_u1 / T
-total_u2_per_time = total_u2 / T
+    #Total drugs per time, eq(15)
+    total_u1_per_time = total_u1 / T
+    total_u2_per_time = total_u2 / T
 
-#Drug ratios
-drug_ratio = total_u1 / total_u2
+    #Drug ratios, eq(16)
+    drug_ratio = total_u1 / total_u2
 
-#List of drugs per time
-drug_list = [total_u1_per_time, total_u2_per_time]
+    #List of drugs per time
+    drug_list = [total_u1_per_time, total_u2_per_time]
 
-#Clip drug administration but maintain administration ratio
-if drug_list[0] > drug_list[1]:
-    total_u1_per_time = min([total_u1_per_time, 1])
-    total_u2_per_time = total_u1_per_time / drug_ratio
-else:
-    total_u2_per_time = min([total_u2_per_time, 1])
-    total_u1_per_time = total_u2_per_time * drug_ratio
+    #Clip drug administration but maintain administration ratio
+    if drug_list[0] > drug_list[1]:
+        total_u1_per_time = min([total_u1_per_time, 1])
+        total_u2_per_time = total_u1_per_time / drug_ratio
+    else:
+        total_u2_per_time = min([total_u2_per_time, 1])
+        total_u1_per_time = total_u2_per_time * drug_ratio
 
-#Solve optimal control in mean dose regime
-t2, sol_x_mean, sol_lmbd_mean = solve_optimal_control_mean(x0, \
-lmbd0, t_span, alpha, beta, total_u1_per_time, total_u2_per_time)
+    #Solve optimal control in mean dose regime
+    t2, sol_x_mean, sol_lmbd_mean = solve_optimal_control_mean(x0, \
+    lmbd0, t_span, alpha, beta, total_u1_per_time, total_u2_per_time)
 
-#Final cell count in mean administration regime
-x1_mean_end = sol_x_mean[0, :][-1]
-x2_mean_end = sol_x_mean[1, :][-1]
+    #Final cell count in mean administration regime
+    x1_mean_end = sol_x_mean[0, :][-1]
+    x2_mean_end = sol_x_mean[1, :][-1]
 
-#Final cell count ratio
-ratio = (x1_mean_end + x2_mean_end) / (x1_end + x2_end)
+    #Final cell count ratio, (16)
+    ratio = (x1_mean_end + x2_mean_end) / (x1_end + x2_end)
 
-#Create data file for output
-file = open('a={}-b={}.txt'.format(float(sys.argv[1]), float(sys.argv[2])), 'a')
+    #Create data file for output
+    file = open('a={}-b={}.txt'.format(float(sys.argv[1]), float(sys.argv[2])), 'a')
 
-#Write data to .txt. file in columns
-file.write(str((x1_mean_end + x2_mean_end)) + " " + \
-           str((x1_end + x2_end)) + " " + \
-           str(ratio) + " " + \
-           str(total_cost) + " " + \
-           str(total_cost_cis) + " " + \
-           str(total_cost_pac))
+    #Write data to .txt. file in columns
+    file.write(str((x1_mean_end + x2_mean_end)) + " " + \
+            str((x1_end + x2_end)) + " " + \
+            str(ratio) + " " + \
+            str(total_cost) + " " + \
+            str(total_cost_cis) + " " + \
+            str(total_cost_pac))
 
-#Close file after writing
-file.close()
+    #Close file after writing
+    file.close()
