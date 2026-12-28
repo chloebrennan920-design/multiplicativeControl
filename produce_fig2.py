@@ -3,6 +3,8 @@ import matplotlib.pyplot as plt
 from scipy.integrate import trapezoid
 import Figure2 as fg2
 T=7
+time_interval = (0,T)
+x0 = np.array([[1], [1]])
 
 ## A&B ################################################################################
 
@@ -206,4 +208,46 @@ plt.tight_layout()
 plt.savefig('Figure2_D.png', dpi=300, bbox_inches='tight')
 plt.show()
 
-##  E  ################################################################################
+##  E-G  ##############################################################################
+
+R_values = [1e-2, 1, 1e2]
+figure, axes = plt.subplots(1, 3, figsize=(10, 3))
+
+for i, R0 in enumerate(R_values):
+
+    fg2.alpha = 0.5
+    fg2.beta = 0.5
+    fg2.R0 = R0
+
+    time, cells, costates = fg2.solve_optimal_control(
+        x0=x0,
+        lmbd0=None,
+        t_span=time_interval,
+        alpha=0.5,
+        beta=0.5
+    )
+
+    controls = np.array([
+        fg2.control(
+            x=cells[:, k].reshape(2, 1),
+            lmbd=costates[:, k].reshape(2, 1),
+            alpha=0.5,
+            beta=0.5
+        ).flatten()
+        for k in range(len(time))
+    ])
+
+    axes[i].plot(time, controls[:, 0], 'k-', label='Cisplatin')
+    axes[i].plot(time, controls[:, 1], color='green', label='Paclitaxel')
+
+    axes[i].set_title(f'$R_0 = {R0:g}$')
+    axes[i].set_xlabel(r'$\tau$')
+    axes[i].set_xlim(0, 7)
+    axes[i].set_ylim(0, 1)
+
+axes[0].set_ylabel('Drugs, $u$')
+axes[0].legend(frameon=False)
+
+plt.tight_layout()
+plt.savefig('Figure2_EG.png', dpi=300, bbox_inches='tight')
+plt.show()

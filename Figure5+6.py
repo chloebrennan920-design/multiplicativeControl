@@ -122,7 +122,7 @@ def control(x, lmbd):
     #Column vector of ones
     ones = np.array([[1], [1], [1]])
 
-    #Compute inner sum term in optimal control formula
+    #Compute inner sum term in optimal control formula (eq10 broken down, B=0)
     term1 = sum([np.multiply(C()[i], ones @ x.T @ E()[i]) for \
                           i in range(2)])
 
@@ -130,7 +130,7 @@ def control(x, lmbd):
                               e_1.T @ x * lmbd.T @ e_2 * (D()[1]) + \
                               e_2.T @ x * lmbd.T @ e_2 * (D()[2])
 
-    if np.linalg.cond(t2) < 1 / sys.float_info.epsilon :
+    if np.linalg.cond(t2) < 1 / sys.float_info.epsilon : # if inverse exists
         
         #Compute term 2 in optimal control formula
         term2 = np.linalg.inv(R() + e_1.T @ x * lmbd.T @ e_1 * (D()[0]) + \
@@ -143,7 +143,7 @@ def control(x, lmbd):
         u_star = np.maximum(u_star, np.array([[0], [0], [0], [0]]))
 
     else:
-             
+        #  Equation in Appendix B at bottom of page 29    
         dummyControl = np.array([[1], [1], [1], [1]])
         dudH = R() @ dummyControl + sum([np.multiply(C()[i], ones @ x.T @ E()[i]) for \
                               i in range(2)]).T @ lmbd + (e_1.T @ x * lmbd.T @ e_1 * (D()[0]) + \
@@ -174,15 +174,14 @@ def costate(t, master_flat):
     e_2 = np.array([[0], [1], [0]])
     e_3 = np.array([[0], [0], [1]])
     eArr = [e_1, e_2, e_3]
-
+    
+    # third term of eq9
     sum_term = sum([eArr[i] @ (C()[i] @ u).T @ lmbd for i in range(2)])
-
+    # the last term of eq9 - broken into D_II, D_IN and D_NN
     sum_term += e_1 * (e_1 @ ones.T @ np.multiply(D()[0], u @ ones.T) @ u).T @ lmbd 
-
     sum_term += e_1 * (e_2 @ ones.T @ np.multiply(D()[1], u @ ones.T) @ u).T @ lmbd 
-
     sum_term += e_2 * (e_2 @ ones.T @ np.multiply(D()[2], u @ ones.T) @ u).T @ lmbd 
-
+    # all of eq9
     M = -Q() @ x - (A()).T @ lmbd - sum_term
 
     return M.flatten()
@@ -207,21 +206,21 @@ def state(t,  master_flat):
     #Calculate optimal control from Ricatti equation
     u_star = control(x, lmbd)
 
-    #Compute the nonlinear state dynamics
+    #Compute the nonlinear state dynamics, eq2
     L = sum([np.multiply(C()[i], ones @ x.T @ E()[i]) for \
                           i in range(2)]) @ u_star
 
     #Column vector of ones
     ones = np.array([[1], [1], [1], [1]])
 
-    #Compute multiplicative drug dynamics
+    #Compute multiplicative drug dynamics, last sum terms in eq3
     J = (e_1 @ x.T @ E()[0]) @ (np.multiply(D()[0], u_star @ ones.T) @ u_star)
 
     J += (e_2 @ x.T @ E()[0]) @ (np.multiply(D()[1], u_star @ ones.T) @ u_star)
 
     J += (e_2 @ x.T @ E()[1]) @ (np.multiply(D()[2], u_star @ ones.T) @ u_star)
 
-    #Flattened state dynamics matrix
+    #Flattened state dynamics matrix, eq3
     return(((A() @ x + L + J).flatten()))
 
 #Derivative of both state vector and S(x)
@@ -230,8 +229,7 @@ def total_derivative(t, master_flat):
     #Return time derivatives of S and x
     return list(state(t, master_flat)) + list(costate(t, master_flat))
 
-#Derivative of both state vector and S(x), vectorised
-
+#Derivative of both state vector and S(x), vectorised for solve_bvp
 def total_derivative_vec(t, y):
 
     #Return time derivatives of S and x
@@ -264,54 +262,56 @@ def solve_optimal_control(x0, lmbd0, t_span):
 
     return t, sol_x, sol_lmbd
 
-#Initial conditions
-x0 = np.array([[1], [1], [1]])
-lmbd0 = np.array([[0], [0], [0], [0]])
-t_span = (0, T)
-tmsh = np.linspace(0, T, 1000)
+if __name__ == "__main__":
+    #Initial conditions
+    x0 = np.array([[1], [1], [1]])
+    lmbd0 = np.array([[0], [0], [0], [0]])
+    t_span = (0, T)
+    tmsh = np.linspace(0, T, 1000)
 
-t, sol_x, sol_lmbd = solve_optimal_control(x0, lmbd0, t_span)
+    t, sol_x, sol_lmbd = solve_optimal_control(x0, lmbd0, t_span)
 
-################################################################################
+    ################################################################################
 
-sol_u = [control(sol_x[:, i].reshape((3, 1)), \
-        sol_lmbd[:, i].reshape((3, 1))) for i in range(len(t))]
+    sol_u = [control(sol_x[:, i].reshape((3, 1)), \
+            sol_lmbd[:, i].reshape((3, 1))) for i in range(len(t))]
 
-################################################################################
+    ################################################################################
 
-sol_u = np.array(sol_u).T
+    sol_u = np.array(sol_u).T
 
-################################################################################
+    ################################################################################
 
-#Total cost calculation
-total_cost = np.trapz(R()[0][0] * np.array(sol_u[0][0])**2 + \
-                   R()[1][1] * np.array(sol_u)[0][1]**2 + \
-                   R()[2][2] * np.array(sol_u)[0][2]**2 + \
-                   R()[3][3] * np.array(sol_u)[0][3]**2, t)
+    #Total cost calculation, last little bit of eq5
+    total_cost = np.trapz(R()[0][0] * np.array(sol_u[0][0])**2 + \
+                    R()[1][1] * np.array(sol_u)[0][1]**2 + \
+                    R()[2][2] * np.array(sol_u)[0][2]**2 + \
+                    R()[3][3] * np.array(sol_u)[0][3]**2, t)
 
-total_RA = np.trapz(np.array(sol_u[0][0]), t)
-total_chem = np.trapz(np.array(sol_u[0][1]), t)
-total_trk = np.trapz(np.array(sol_u[0][2]), t)
-total_NGF = np.trapz(np.array(sol_u[0][3]), t)
+    # variance formula on page 20 without dividing by T
+    total_RA = np.trapz(np.array(sol_u[0][0]), t)
+    total_chem = np.trapz(np.array(sol_u[0][1]), t)
+    total_trk = np.trapz(np.array(sol_u[0][2]), t)
+    total_NGF = np.trapz(np.array(sol_u[0][3]), t)
 
-total_cost_RA = np.trapz(R()[0][0] * np.array(sol_u[0][0])**2, t)
-total_cost_chem = np.trapz(R()[1][1] * np.array(sol_u[0][1])**2, t)
-total_cost_trk = np.trapz(R()[2][2] * np.array(sol_u[0][2])**2, t)
-total_cost_NGF = np.trapz(R()[3][3] * np.array(sol_u[0][3])**2, t)
+    total_cost_RA = np.trapz(R()[0][0] * np.array(sol_u[0][0])**2, t)
+    total_cost_chem = np.trapz(R()[1][1] * np.array(sol_u[0][1])**2, t)
+    total_cost_trk = np.trapz(R()[2][2] * np.array(sol_u[0][2])**2, t)
+    total_cost_NGF = np.trapz(R()[3][3] * np.array(sol_u[0][3])**2, t)
 
-#Create data file for output
-file = open('lmbd={}-delta={}-deltaAPOP={}.txt'.format(float(sys.argv[1]), \
-             float(sys.argv[2]), float(sys.argv[3])), 'a')
+    #Create data file for output
+    file = open('lmbd={}-delta={}-deltaAPOP={}.txt'.format(float(sys.argv[1]), \
+                float(sys.argv[2]), float(sys.argv[3])), 'a')
 
-#Write data to .txt. file in columns
-file.write(str(total_RA) + " " + \
-           str(total_chem) + " " + \
-           str(total_trk) + " " + \
-           str(total_NGF) + " " + \
-           str(total_cost_RA) + " " + \
-           str(total_cost_chem) + " " + \
-           str(total_cost_trk) + " " + \
-           str(total_cost_NGF))
+    #Write data to .txt. file in columns
+    file.write(str(total_RA) + " " + \
+            str(total_chem) + " " + \
+            str(total_trk) + " " + \
+            str(total_NGF) + " " + \
+            str(total_cost_RA) + " " + \
+            str(total_cost_chem) + " " + \
+            str(total_cost_trk) + " " + \
+            str(total_cost_NGF))
 
-#Close file after writing
-file.close()
+    #Close file after writing
+    file.close()
